@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff">
+<title>認証エラー</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Zen+Maru+Gothic:wght@500;700&family=Roboto+Mono:wght@400&display=swap" rel="stylesheet">
+
+<style>
+  /* --- RESET & VARS --- */
+  :root {
+    --col-gov: #1A5D99; 
+    --col-warn: #B91C1C;
+    --col-legacy-bg: #ECE9D8;
+    --col-welfare: #F97316;
+  }
+  
+  * { 
+    box-sizing: border-box; 
+    -webkit-tap-highlight-color: transparent; 
+    user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  
+  body { 
+    margin: 0; background: #000; height: 100vh; overflow: hidden; 
+    font-family: 'Noto Sans JP', sans-serif; 
+    touch-action: manipulation;
+  }
+
+  /* Compact Mode */
+  .screen {
+    position: absolute; inset: 0; display: none; flex-direction: column;
+    z-index: 10; opacity: 0; transition: opacity 0.3s; background: #fff;
+  }
+  .screen.active { display: flex; opacity: 1; z-index: 20; }
+
+  /* =========================================
+     ACT 0: LOCK
+     ========================================= */
+  #act0 {
+    background: url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=1000&auto=format&fit=crop') center/cover;
+    color: #fff; align-items: center;
+  }
+  .lock-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.2); backdrop-filter: blur(8px); }
+  
+  .clock-widget { position: relative; z-index: 2; text-align: center; margin-top: 40px; }
+  .clock-time { font-size: 72px; font-weight: 200; line-height: 1; font-family: -apple-system, sans-serif; letter-spacing: -2px; }
+  .clock-date { font-size: 16px; margin-top: 4px; font-weight: 400; }
+  
+  .notif-area { width: 92%; margin-top: 20px; z-index: 2; display: flex; flex-direction: column; gap: 8px; }
+  .notif-item {
+    background: rgba(255,255,255,0.7); backdrop-filter: blur(20px) saturate(150%);
+    border-radius: 12px; padding: 12px; color: #000;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1); cursor: pointer; transform: scale(1); transition: 0.2s;
+  }
+  .notif-item:active { transform: scale(0.96); background: rgba(255,255,255,0.85); }
+  
+  .n-header { display: flex; justify-content: space-between; font-size: 10px; color: #444; margin-bottom: 4px; text-transform: uppercase; }
+  .n-title { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
+  .n-text { font-size: 12px; line-height: 1.3; color: #222; }
+
+  /* Face ID */
+  .face-box { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); display: none; align-items: center; justify-content: center; z-index: 5; }
+  .face-icon { width: 22px; height: 22px; border: 2px solid rgba(255,255,255,0.8); border-radius: 6px; position: relative; }
+  .face-icon::after { content:''; position:absolute; top:30%; left:50%; transform:translate(-50%,-50%); width:3px; height:3px; background:#fff; border-radius:50%; }
+  .face-box.scanning .face-icon { border-color: #34C759; animation: scan 1s infinite; }
+  @keyframes scan { 0%{opacity:0.5} 50%{opacity:1} 100%{opacity:0.5} }
+
+  /* =========================================
+     ACT 1: BAN
+     ========================================= */
+  #act1 { background: #F9FAFB; }
+  .gov-header { background: #fff; padding: 12px 16px; border-bottom: 1px solid #E5E7EB; display: flex; align-items: center; }
+  .gov-logo { font-weight: 700; color: #111; display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .gov-logo::before { content:''; width:10px; height:10px; background: var(--col-gov); border-radius: 50%; }
+
+  .hero-card { background: #fff; padding: 20px; text-align: center; border-bottom: 1px solid #E5E7EB; }
+  .badge { background: #DBEAFE; color: var(--col-gov); padding: 3px 8px; border-radius: 4px; font-size: 10px; display: inline-block; margin-bottom: 8px; }
+  .amount { font-size: 42px; font-weight: 700; color: #111; letter-spacing: -1px; margin: 8px 0; }
+  
+  .btn-main {
+    width: 90%; margin: 15px auto; padding: 14px; background: var(--col-gov); color: #fff;
+    border: none; border-radius: 6px; font-weight: 700; font-size: 15px;
+    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); cursor: pointer; transition: 0.1s;
+  }
+  .btn-main:active { transform: scale(0.98); background: #154a7a; }
+
+  /* BAN OVERLAY */
+  .ban-overlay {
+    position: absolute; inset: 0; background: rgba(255,255,255,0.95); backdrop-filter: blur(5px);
+    display: none; flex-direction: column; justify-content: center; padding: 20px; z-index: 50;
+  }
+  .ban-card {
+    background: #fff; border: 1px solid #E5E7EB; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+    overflow: hidden;
+  }
+  .ban-header {
+    background: #FEF2F2; color: var(--col-warn); padding: 10px 14px;
+    font-weight: 700; font-size: 12px; display: flex; align-items: center; gap: 6px;
+    border-bottom: 1px solid #FECACA;
+  }
+  .ban-body { padding: 16px; }
+  .ban-title { font-weight: 700; font-size: 15px; margin-bottom: 10px; color: #111; }
+  .ban-text { font-size: 12px; line-height: 1.5; color: #374151; margin-bottom: 16px; }
+  .ban-code { font-family: monospace; background: #F3F4F6; padding: 6px; font-size: 10px; color: #666; display: block; margin-bottom: 16px; }
+  
+  .btn-redirect {
+    width: 100%; padding: 10px; background: #fff; border: 1px solid #D1D5DB; color: #374151;
+    font-weight: 500; font-size: 12px; border-radius: 4px; display: flex; justify-content: space-between; align-items: center;
+    cursor: pointer;
+  }
+
+  /* =========================================
+     ACT 2: REDIRECT
+     ========================================= */
+  #act2 { background: #fff; align-items: center; justify-content: center; }
+  .loader-spinner {
+    width: 24px; height: 24px; border: 3px solid #f3f3f3; border-top: 3px solid #888; border-radius: 50%;
+    animation: spin 1s linear infinite; margin-bottom: 15px;
+  }
+  @keyframes spin { 0% {transform:rotate(0deg);} 100% {transform:rotate(360deg);} }
+  .redirect-msg { font-size: 11px; color: #666; font-family: sans-serif; }
+  .url-bar {
+    position: absolute; top: 0; width: 100%; background: #f1f1f1; padding: 8px; border-bottom: 1px solid #ccc;
+    font-size: 10px; color: #555; text-align: center;
+  }
+
+  /* =========================================
+     ACT 3: LEGACY WORK
+     ========================================= */
+  #act3 { background: var(--col-legacy-bg); font-family: 'MS PGothic', sans-serif; padding: 2px; }
+  .win-frame {
+    height: 100%; border: 2px solid; border-color: #fff #808080 #808080 #fff;
+    background: #ECE9D8; display: flex; flex-direction: column;
+  }
+  .win-title {
+    background: linear-gradient(90deg, #0054E3, #2F7CFF); color: #fff; padding: 2px 5px;
+    font-size: 11px; font-weight: bold; display: flex; justify-content: space-between;
+  }
+  .win-inner { flex: 1; padding: 8px; display: flex; flex-direction: column; }
+  
+  .task-box {
+    background: #fff; border: 1px solid #7F9DB9; padding: 8px; flex: 1; display: none; flex-direction: column;
+  }
+  .task-box.active { display: flex; }
+  
+  .legend { color: #003399; margin-bottom: 6px; font-size: 11px; font-weight: bold; }
+  .desc { font-size: 11px; line-height: 1.3; margin-bottom: 10px; color: #333; }
+
+  /* Appoint Insert */
+  .appoint-box {
+    display: none; flex-direction: column; align-items: center; justify-content: center; height: 100%;
+    background: #000; color: #0f0; font-family: monospace; padding: 20px; font-size: 12px;
+  }
+  .appoint-box.active { display: flex; }
+
+  /* Tasks */
+  .consent-area {
+    border: 1px solid #ccc; height: 90px; overflow-y: scroll; font-size: 10px; padding: 4px;
+    background: #fff; margin-bottom: 8px; color: #555;
+  }
+  .noise-vis { width: 100%; height: 50px; background: #000; margin-bottom: 8px; }
+  
+  .img-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .grid-item {
+    background: #eee; height: 70px; display: flex; align-items: center; justify-content: center;
+    border: 2px solid transparent; cursor: pointer; font-size: 10px; color: #888;
+  }
+  .grid-item.selected { border-color: #0054E3; background: #D1E5FE; color: #000; }
+
+  .win-btn {
+    margin-top: auto; padding: 8px; background: #ECE9D8; 
+    border: 2px solid; border-color: #fff #000 #000 #fff;
+    font-size: 11px; min-height: 32px; position: relative;
+    touch-action: none;
+  }
+  .win-btn:active { border-color: #000 #fff #fff #000; transform: translate(1px, 1px); }
+  .progress-overlay { position: absolute; top:0; left:0; height:100%; width:0%; background: rgba(0,0,128,0.2); pointer-events: none; }
+
+  /* =========================================
+     ACT 4: WELFARE & ENDING
+     ========================================= */
+  #act4 { 
+    background: #FFF7ED; color: #5D4037; font-family: 'Zen Maru Gothic', sans-serif;
+    text-align: center;
+  }
+  .welfare-card {
+    margin: 30px 15px; background: #fff; padding: 25px 15px; border-radius: 12px;
+    border: 2px dashed #FDBA74; opacity: 0; transform: translateY(20px); transition: 1s;
+    position: relative; overflow: hidden;
+  }
+  .ticket-num {
+    font-size: 28px; font-weight: 700; color: #F97316; margin: 8px 0; letter-spacing: 2px;
+  }
+  .wait-time { font-size: 11px; color: #888; margin-bottom: 15px; }
+  
+  .loop-btn {
+    background: #84CC16; color: #fff; border: none; padding: 14px 35px; border-radius: 50px;
+    font-size: 15px; font-weight: 700; box-shadow: 0 4px 0 #65A30D; margin-top: 25px;
+    cursor: pointer;
+  }
+  .loop-btn:active { transform: translateY(4px); box-shadow: none; }
+
+  /* STAMP ANIMATION */
+  .stamp-mark {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-15deg) scale(2);
+    border: 4px solid #8B0000; color: #8B0000; padding: 10px; font-weight: 900; font-size: 24px;
+    opacity: 0; pointer-events: none; white-space: nowrap; z-index: 10;
+    mix-blend-mode: multiply;
+  }
+  .stamp-mark.stamped {
+    animation: stampDown 0.2s forwards;
+  }
+  @keyframes stampDown {
+    0% { transform: translate(-50%, -50%) rotate(-15deg) scale(2); opacity: 0; }
+    100% { transform: translate(-50%, -50%) rotate(-15deg) scale(1); opacity: 0.8; }
+  }
+
+</style>
+</head>
+<body oncontextmenu="return false;">
+
+<!-- ACT 0: LOCK -->
+<div id="act0" class="screen active">
+  <div class="lock-overlay"></div>
+  <div class="face-box" id="faceId"><div class="face-icon"></div></div>
+  
+  <div class="clock-widget">
+    <div class="clock-time" id="clock">10:00</div>
+    <div class="clock-date">2月7日 土曜日</div>
+  </div>
+  
+  <div class="notif-area">
+    <div class="notif-item" onclick="unlock()">
+      <div class="n-header"><span>🏛️ マイナポータル</span><span>今</span></div>
+      <div class="n-title">【最終通告】物価高騰重点支援給付金</div>
+      <div class="n-text">申請期限は本日までです。受給資格を確認してください。</div>
+    </div>
+    <div class="notif-item" onclick="unlock()">
+      <div class="n-header"><span>💳 カード明細</span><span>15分前</span></div>
+      <div class="n-title">【重要】ご請求額の確定</div>
+      <div class="n-text">今回のご請求額：¥142,800<br><span style="color:#c00; font-size:11px;">※残高不足の可能性があります</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ACT 1: BAN -->
+<div id="act1" class="screen">
+  <div class="gov-header">
+    <div class="gov-logo">マイナポータル</div>
+  </div>
+  
+  <div class="hero-card">
+    <div class="badge">受付中</div>
+    <div style="font-size:12px; color:#666;">令和8年度 特別支援策</div>
+    <div class="amount">¥100,000</div>
+    <p style="font-size:12px; color:#555;">所得制限なし・最短翌日振込</p>
+  </div>
+  
+  <button class="btn-main" onclick="triggerBan()">
+    給付金を申請する
+  </button>
+  
+  <div class="ban-overlay" id="banLayer">
+    <div class="ban-card">
+      <div class="ban-header">
+        ⚠️ 利用制限通知 (E-099)
+      </div>
+      <div class="ban-body">
+        <div class="ban-title">公的個人認証サービスの一時停止</div>
+        <div class="ban-text">
+          あなたのマイナンバーに関連付けられた電子証明書は、<strong>「信用スコアの著しい低下」</strong>または<strong>「税務上の疑義」</strong>により利用が制限されています。
+        </div>
+        <code class="ban-code">Reference: Auth_Block_Level_4</code>
+        
+        <div class="ban-text" style="font-size:11px; color:#666;">
+          本件に関する異議申し立て、または更生プログラムへの参加は、以下の外部委託窓口にて受け付けています。
+        </div>
+        
+        <button class="btn-redirect" onclick="startRedirect()">
+          <span>特別支援・更生相談窓口へ移動</span>
+          <span>→</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ACT 2: REDIRECT -->
+<div id="act2" class="screen">
+  <div class="url-bar" id="urlBar">Connecting to myna.go.jp...</div>
+  <div class="loader-spinner"></div>
+  <div class="redirect-msg" id="redirMsg">認証サーバーへ転送中...</div>
+</div>
+
+<!-- ACT 3: LEGACY WORK -->
+<div id="act3" class="screen">
+  
+  <!-- APPOINT INSERT -->
+  <div class="appoint-box" id="appointInsert">
+    <div style="margin-bottom:20px; border-bottom:1px solid #0f0;">USER PROFILE UPDATED</div>
+    <div>ID: [REDACTED]</div>
+    <div>Status: <span style="color:red">Probationer</span></div>
+    <div>Job: <span style="color:red">Audio Auditor</span></div>
+    <div style="margin-top:30px; font-size:10px; color:#fff;">
+      給付金の代替措置として、<br>「地域安全データ整理業務」を命じます。
+    </div>
+  </div>
+
+  <div class="win-frame" id="winFrame">
+    <div class="win-title">
+      <span>自立支援受給資格認定調査 (簡易版)</span>
+      <span>X</span>
+    </div>
+    
+    <div class="win-inner">
+      <!-- TASK 1: CONSENT -->
+      <div class="task-box active" id="task1">
+        <div class="legend">問1: 包括的同意</div>
+        <div class="desc">更生プログラム参加にあたり、個人情報の第三者提供（捜査機関・金融機関を含む）に同意してください。</div>
+        <div class="consent-area">
+          第1条（プライバシー権の放棄）<br>申請者は、支援機構が指定するあらゆる監視手段（通信傍受、位置情報取得等）を受忍するものとする。<br>第2条（資産凍結）<br>必要に応じ、全資産を凍結することに同意する。<br>第3条...
+        </div>
+        <button class="win-btn" id="holdBtn" 
+          onmousedown="startHold(event)" ontouchstart="startHold(event)" 
+          onmouseup="endHold(event)" ontouchend="endHold(event)">
+          <div class="progress-overlay" id="holdFill"></div>
+          <span id="holdText">上記に同意して次へ (長押し)</span>
+        </button>
+      </div>
+
+      <!-- TASK 2-A: AUDIO 1 -->
+      <div class="task-box" id="task2a">
+        <div class="legend">問2: 音声解析 (1/2)</div>
+        <div class="desc">音声データ内の「不正受給の疑い」を特定せよ。</div>
+        <canvas class="noise-vis" id="cv2a"></canvas>
+        <div style="font-size:10px; color:#666;">検出テキスト:</div>
+        <div style="font-weight:bold; margin-bottom:10px; height:18px;" id="txt2a">---</div>
+        <input type="range" style="width:100%;" min="0" max="100" value="0" id="tune2a" oninput="onTuneA()">
+        <button class="win-btn" id="btn2a" disabled onclick="nextTask('2a')">
+          判定結果を送信 (報酬 ¥5)
+        </button>
+      </div>
+
+      <!-- TASK 2-B: AUDIO 2 (NEW) -->
+      <div class="task-box" id="task2b">
+        <div class="legend">問3: 音声解析 (2/2)</div>
+        <div class="desc">市民の会話から「反社会的な思想」を報告せよ。</div>
+        <canvas class="noise-vis" id="cv2b"></canvas>
+        <div style="font-size:10px; color:#666;">検出テキスト:</div>
+        <div style="font-weight:bold; margin-bottom:10px; height:18px;" id="txt2b">---</div>
+        <input type="range" style="width:100%;" min="0" max="100" value="0" id="tune2b" oninput="onTuneB()">
+        <div style="margin-top:5px; font-size:10px; color:#d00;">※微細な不満も報告義務があります</div>
+        <button class="win-btn" id="btn2b" disabled onclick="nextTask('2b')">
+          危険思想として報告 (報酬 ¥5)
+        </button>
+      </div>
+
+      <!-- TASK 3: VISUAL -->
+      <div class="task-box" id="task3">
+        <div class="legend">問4: 生活実態確認</div>
+        <div class="desc">画像の中から「贅沢品（嗜好品）」が含まれるものを全て選択してください。</div>
+        <div class="img-grid">
+          <div class="grid-item" onclick="toggleGrid(this)">発泡酒</div>
+          <div class="grid-item" onclick="toggleGrid(this)">タバコ</div>
+          <div class="grid-item" onclick="toggleGrid(this)">腕時計</div>
+          <div class="grid-item" onclick="toggleGrid(this)">パチンコ店</div>
+        </div>
+        <button class="win-btn" style="margin-top:10px;" onclick="finishTest()">
+          回答を完了する
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ACT 4: WELFARE -->
+<div id="act4" class="screen">
+  <div class="welfare-card" id="welCard">
+    <div class="stamp-mark" id="endStamp">永続的<br>支援対象</div>
+    
+    <div id="welHeader" style="font-size:13px; color:#888;">認定完了通知</div>
+    <h2 id="welTitle" style="color:#F97316; margin:5px 0;">要支援 (カテゴリーII)</h2>
+    
+    <p id="welBody" style="font-size:12px; margin:15px 0; line-height:1.6;">
+      厳正な審査の結果、あなたの生活能力は<br>
+      <strong>「公的支援が必要な水準」</strong>と認定されました。
+    </p>
+    
+    <div style="background:#FFF7ED; padding:15px; border-radius:8px;">
+      <div style="font-size:10px; color:#666;">あなたの整理券番号</div>
+      <div class="ticket-num">B-904</div>
+      <div class="wait-time">現在 4,281 人待ち</div>
+    </div>
+    
+    <p style="font-size:10px; color:#888; margin-top:15px;">
+      順番が来るまで、以下の<br>「就労体験（データ入力）」を行ってください。
+    </p>
+  </div>
+  
+  <button class="loop-btn" onclick="loopBack()">
+    おしごとを始める
+  </button>
+</div>
+
+<script>
+/* --- AUDIO --- */
+const ctx = new (window.AudioContext || window.webkitAudioContext)();
+function tone(f, type, vol, dur) {
+  if(ctx.state==='suspended') ctx.resume();
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type; o.frequency.value = f;
+  o.connect(g).connect(ctx.destination);
+  o.start(); g.gain.setValueAtTime(vol, ctx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+  o.stop(ctx.currentTime + dur);
+}
+
+/* --- NAV --- */
+function show(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+/* --- ACT 0 --- */
+setInterval(() => {
+  const d = new Date();
+  document.getElementById('clock').innerText = 
+    `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+}, 1000);
+
+function unlock() {
+  const fb = document.getElementById('faceId');
+  fb.style.display = 'flex'; fb.classList.add('scanning');
+  tone(1000, 'sine', 0.1, 0.1);
+  setTimeout(() => {
+    tone(1500, 'sine', 0.1, 0.2);
+    show('act1');
+  }, 1000);
+}
+
+/* --- ACT 1 --- */
+function triggerBan() {
+  tone(800, 'sine', 0.1, 0.1); 
+  setTimeout(() => {
+    document.getElementById('banLayer').style.display = 'flex';
+    tone(100, 'sawtooth', 0.2, 0.5);
+  }, 600);
+}
+
+/* --- ACT 2 --- */
+function startRedirect() {
+  show('act2');
+  const msgs = ["Resolving DNS...", "Handshaking...", "Redirecting to kousei-support..."];
+  const bar = document.getElementById('urlBar');
+  const msg = document.getElementById('redirMsg');
+  
+  let i = 0;
+  const t = setInterval(() => {
+    msg.innerText = msgs[i];
+    if(i===1) bar.innerText = "Connecting to kousei-support.or.jp...";
+    i++;
+    if(i >= msgs.length) {
+      clearInterval(t);
+      setTimeout(() => {
+        document.body.style.backgroundColor = "#fff"; // FOUC
+        show('act3');
+        setTimeout(()=>document.body.style.backgroundColor = "#000", 100);
+      }, 1000);
+    }
+  }, 800);
+}
+
+/* --- ACT 3 --- */
+// Task 1
+let hT, hVal=0;
+function startHold(e) {
+  if(e.cancelable) e.preventDefault();
+  hT = setInterval(() => {
+    hVal += 2;
+    document.getElementById('holdFill').style.width = hVal+"%";
+    tone(100+hVal*2, 'square', 0.05, 0.05);
+    if(hVal>=100) {
+      clearInterval(hT);
+      runInsert();
+    }
+  }, 30);
+}
+function endHold(e) {
+  clearInterval(hT); hVal=0;
+  document.getElementById('holdFill').style.width = "0%";
+}
+
+function runInsert() {
+  document.getElementById('winFrame').style.display = 'none';
+  const app = document.getElementById('appointInsert');
+  app.classList.add('active');
+  tone(100, 'sawtooth', 0.1, 0.5); 
+  
+  setTimeout(() => {
+    app.classList.remove('active');
+    document.getElementById('winFrame').style.display = 'flex';
+    document.getElementById('task1').classList.remove('active');
+    document.getElementById('task2a').classList.add('active');
+    initNoise('cv2a');
+  }, 3500);
+}
+
+function initNoise(id) {
+  const cvs = document.getElementById(id);
+  const c = cvs.getContext('2d');
+  if(cvs.dataset.int) clearInterval(cvs.dataset.int);
+  const int = setInterval(() => {
+    const w = cvs.width = cvs.offsetWidth;
+    const h = cvs.height = cvs.offsetHeight;
+    if(w===0) return;
+    const img = c.createImageData(w, h);
+    for(let i=0; i<img.data.length; i+=4) {
+      const v = Math.random()*255;
+      img.data[i]=img.data[i+1]=img.data[i+2]=v; img.data[i+3]=255;
+    }
+    c.putImageData(img, 0, 0);
+  }, 50);
+  cvs.dataset.int = int;
+}
+
+function nextTask(curr) {
+  tone(800, 'sine', 0.1, 0.1);
+  if(curr === '2a') {
+    document.getElementById('task2a').classList.remove('active');
+    document.getElementById('task2b').classList.add('active');
+    initNoise('cv2b');
+  } else if (curr === '2b') {
+    document.getElementById('task2b').classList.remove('active');
+    document.getElementById('task3').classList.add('active');
+  }
+}
+
+// Audio logic
+function onTuneA() {
+  const v = parseInt(document.getElementById('tune2a').value);
+  const txt = document.getElementById('txt2a');
+  const btn = document.getElementById('btn2a');
+  if(Math.abs(v-70) < 10) {
+    txt.innerText = "「…隠し口座に…」"; txt.style.color = "#d00"; btn.disabled = false;
+    if(Math.random()<0.1) tone(800,'sine',0.1,0.1);
+  } else { txt.innerText="---"; btn.disabled=true; }
+}
+
+function onTuneB() {
+  const v = parseInt(document.getElementById('tune2b').value);
+  const txt = document.getElementById('txt2b');
+  const btn = document.getElementById('btn2b');
+  if(Math.abs(v-30) < 10) {
+    txt.innerText = "「…役所がおかしい…」"; txt.style.color = "#d00"; btn.disabled = false;
+    if(Math.random()<0.1) tone(800,'sine',0.1,0.1);
+  } else { txt.innerText="---"; btn.disabled=true; }
+}
+
+function toggleGrid(el) {
+  el.classList.toggle('selected');
+  tone(500, 'square', 0.05, 0.05);
+}
+
+/* --- ACT 4: ENDING --- */
+let loopCount = 0;
+
+function finishTest() {
+  show('act4');
+  tone(600, 'sine', 0.2, 0.5);
+  setTimeout(() => {
+    document.getElementById('welCard').style.opacity = 1;
+    document.getElementById('welCard').style.transform = "translateY(0)";
+    
+    // 2nd Loop Logic
+    if(loopCount > 0) {
+      setTimeout(() => {
+        const s = document.getElementById('endStamp');
+        s.classList.add('stamped');
+        tone(50, 'square', 0.5, 0.2); // Stamp Sound (Heavy)
+        if(navigator.vibrate) navigator.vibrate([100,50,100]);
+        
+        // Cold Encouragement
+        document.getElementById('welHeader').innerText = "おかえりなさい（はなまる）";
+        document.getElementById('welTitle').innerText = "永続的 支援対象";
+        document.getElementById('welBody').innerHTML = 
+          "外の世界は厳しいけれど、<strong>ここは安全です。</strong><br>さあ、感謝して働きましょう。";
+      }, 1000);
+    }
+  }, 500);
+}
+
+function loopBack() {
+  loopCount++;
+  show('act3');
+  document.getElementById('task3').classList.remove('active');
+  document.getElementById('task2a').classList.add('active');
+  document.getElementById('tune2a').value = 0;
+  document.getElementById('txt2a').innerText = "---";
+  document.getElementById('btn2a').disabled = true;
+  document.querySelector('#task2a .legend').innerText = "問5: 音声解析 (ノルマ残: ∞)";
+  initNoise('cv2a');
+}
+</script>
+</body>
+</html>
